@@ -1,0 +1,217 @@
+###############################################################################
+# Сетевые политики для изоляции трафика между сервисами
+# Задание 5: Управление трафиком внутри кластера Kubernetes
+#
+# Логика:
+# 1. front-end может общаться только с back-end-api
+# 2. admin-front-end может общаться только с admin-back-end-api
+# 3. Все остальные комбинации заблокированы
+###############################################################################
+
+---
+# Политика 1: Разрешить входящий трафик на back-end-api только от front-end
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-front-end-to-back-end-api
+  namespace: dev
+spec:
+  # Применяется к подам с меткой role=back-end-api
+  podSelector:
+    matchLabels:
+      role: back-end-api
+  
+  # Типы политик
+  policyTypes:
+  - Ingress
+  
+  # Разрешить входящий трафик
+  ingress:
+  # Только от подов с меткой role=front-end
+  - from:
+    - podSelector:
+        matchLabels:
+          role: front-end
+    ports:
+    - protocol: TCP
+      port: 80
+
+---
+# Политика 2: Разрешить входящий трафик на admin-back-end-api только от admin-front-end
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-admin-front-end-to-admin-back-end-api
+  namespace: dev
+spec:
+  # Применяется к подам с меткой role=admin-back-end-api
+  podSelector:
+    matchLabels:
+      role: admin-back-end-api
+  
+  # Типы политик
+  policyTypes:
+  - Ingress
+  
+  # Разрешить входящий трафик
+  ingress:
+  # Только от подов с меткой role=admin-front-end
+  - from:
+    - podSelector:
+        matchLabels:
+          role: admin-front-end
+    ports:
+    - protocol: TCP
+      port: 80
+
+---
+# Политика 3: Разрешить исходящий трафик от front-end только к back-end-api
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-front-end-egress
+  namespace: dev
+spec:
+  # Применяется к подам с меткой role=front-end
+  podSelector:
+    matchLabels:
+      role: front-end
+  
+  # Типы политик
+  policyTypes:
+  - Egress
+  
+  # Разрешить исходящий трафик
+  egress:
+  # К подам с меткой role=back-end-api
+  - to:
+    - podSelector:
+        matchLabels:
+          role: back-end-api
+    ports:
+    - protocol: TCP
+      port: 80
+  
+  # Разрешить DNS запросы (необходимо для резолвинга имен)
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
+---
+# Политика 4: Разрешить исходящий трафик от admin-front-end только к admin-back-end-api
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-admin-front-end-egress
+  namespace: dev
+spec:
+  # Применяется к подам с меткой role=admin-front-end
+  podSelector:
+    matchLabels:
+      role: admin-front-end
+  
+  # Типы политик
+  policyTypes:
+  - Egress
+  
+  # Разрешить исходящий трафик
+  egress:
+  # К подам с меткой role=admin-back-end-api
+  - to:
+    - podSelector:
+        matchLabels:
+          role: admin-back-end-api
+    ports:
+    - protocol: TCP
+      port: 80
+  
+  # Разрешить DNS запросы (необходимо для резолвинга имен)
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
+---
+# Политика 5: Разрешить исходящий трафик от back-end-api (для ответов)
+# Эта политика нужна, чтобы API могли отвечать на запросы
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-back-end-api-egress
+  namespace: dev
+spec:
+  podSelector:
+    matchLabels:
+      role: back-end-api
+  
+  policyTypes:
+  - Egress
+  
+  egress:
+  # Разрешить ответы к front-end
+  - to:
+    - podSelector:
+        matchLabels:
+          role: front-end
+    ports:
+    - protocol: TCP
+      port: 80
+  
+  # Разрешить DNS
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
+---
+# Политика 6: Разрешить исходящий трафик от admin-back-end-api (для ответов)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-admin-back-end-api-egress
+  namespace: dev
+spec:
+  podSelector:
+    matchLabels:
+      role: admin-back-end-api
+  
+  policyTypes:
+  - Egress
+  
+  egress:
+  # Разрешить ответы к admin-front-end
+  - to:
+    - podSelector:
+        matchLabels:
+          role: admin-front-end
+    ports:
+    - protocol: TCP
+      port: 80
+  
+  # Разрешить DNS
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
